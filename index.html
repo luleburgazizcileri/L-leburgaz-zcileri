@@ -1,0 +1,266 @@
+
+
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b2b">
+  <meta name="description" content="Lüleburgaz İzcileri">
+  <title>Lüleburgaz İzcileri</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#">
+    <span class="emblem">⚜</span>
+    <span>LÜLEBURGAZ İZCİLERİ</span>
+  </a>
+  <button id="logoutBtn" class="button ghost hidden">Çıkış yap</button>
+</header>
+
+<main class="container">
+
+  <section id="setupNotice" class="notice hidden">
+    <b>Kurulum gerekiyor.</b>
+    <p>Supabase bağlantı bilgilerini kontrol et.</p>
+  </section>
+
+  <!-- GİRİŞ -->
+  <section id="loginView" class="auth-card">
+    <div class="eyebrow">⚜ ÜYELERE ÖZEL ALAN</div>
+    <h1>Lüleburgaz<br><span>İzcileri</span></h1>
+    <p class="muted">Devam etmek için hesabınla giriş yap.</p>
+
+    <form id="loginForm">
+      <label>E-posta
+        <input id="email" type="email" required>
+      </label>
+
+      <label>Şifre
+        <input id="password" type="password" required>
+      </label>
+
+      <button class="button primary full" type="submit">Giriş yap</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </section>
+
+  <!-- UYGULAMA -->
+  <section id="appView" class="hidden">
+
+    <div class="welcome">
+      <div>
+        <div class="eyebrow">LÜLEBURGAZ İZCİLERİ</div>
+        <h1>Merhaba, <span id="userName">İzci</span>!</h1>
+        <p id="obaName" class="muted">Oban seni bekliyor.</p>
+      </div>
+      <div id="rolePill" class="role-pill">İZCİ</div>
+    </div>
+
+    <!-- SEKMELER -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="duyurular">📢 Duyurular</button>
+      <button class="tab" data-tab="yoklama">📅 Yoklama</button>
+      <button class="tab" data-tab="marşlar">🎵 Marşlar</button>
+      <button class="tab" data-tab="sohbet">💬 Oba panosu</button>
+      <button class="tab admin-only hidden" data-tab="yonetim">🛡️ Yönetim</button>
+    </nav>
+
+    <!-- DUYURULAR -->
+    <section class="panel" id="panel-duyurular">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow">HABERDAR OL</div>
+          <h2>Oba duyuruları</h2>
+        </div>
+      </div>
+      <div id="announcements" class="stack"></div>
+    </section>
+
+    <!-- YOKLAMA -->
+    <section class="panel hidden" id="panel-yoklama">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow">KATILIM TAKİBİ</div>
+          <h2>Toplantı yoklaması</h2>
+        </div>
+      </div>
+      <div id="attendanceArea" class="stack"></div>
+    </section>
+
+    <!-- MARŞLAR -->
+    <section class="panel hidden" id="panel-marşlar">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow">OBA GELENEĞİ</div>
+          <h2>Marş sözleri</h2>
+        </div>
+      </div>
+      <div id="songs" class="stack"></div>
+    </section>
+
+    <!-- SOHBET -->
+    <section class="panel hidden" id="panel-sohbet">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow">BİRLİKTE HABERLEŞELİM</div>
+          <h2>Oba panosu</h2>
+        </div>
+      </div>
+
+      <form id="messageForm" class="compose">
+        <label>Obaya mesajın
+          <textarea id="messageText" maxlength="700" required></textarea>
+        </label>
+        <button class="button primary" type="submit">Mesajı paylaş</button>
+      </form>
+
+      <div id="messages" class="stack"></div>
+    </section>
+
+    <!-- YÖNETİM -->
+    <section class="panel hidden" id="panel-yonetim">
+
+      <div class="section-title">
+        <div>
+          <div class="eyebrow">YETKİLİ ALANI</div>
+          <h2>Yönetim paneli</h2>
+        </div>
+      </div>
+
+      <!-- GENEL ADMIN -->
+      <div id="generalAdminArea" class="hidden">
+
+        <div class="form-card">
+          <h3>🐊 Oba seçimi</h3>
+          <label>Yönetilecek oba
+            <select id="adminObaSelect">
+              <option value="">Oba seç...</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-card">
+          <h3>➕ Yeni oba oluştur</h3>
+          <form id="createObaForm">
+            <label>Oba adı
+              <input id="newObaName" maxlength="100" required>
+            </label>
+            <label>Oba açıklaması
+              <textarea id="newObaDescription" maxlength="500"></textarea>
+            </label>
+            <button class="button primary" type="submit">Oba oluştur</button>
+          </form>
+        </div>
+
+        <div class="form-card">
+          <h3>🛡️ Oba başı ata</h3>
+          <form id="assignHeadForm">
+            <label>Oba başı olacak kullanıcı
+              <select id="headSelect" required>
+                <option value="">Kullanıcı seç...</option>
+              </select>
+            </label>
+            <button class="button primary" type="submit">Oba başı ata</button>
+          </form>
+        </div>
+
+      </div>
+
+      <!-- OBA ÜYE YÖNETİMİ -->
+      <div id="memberManagementArea" class="hidden">
+
+        <div class="form-card">
+          <h3>👥 Obaya izci ekle</h3>
+          <form id="addMemberForm">
+            <label>İzci seç
+              <select id="memberSelect" required>
+                <option value="">İzci seç...</option>
+              </select>
+            </label>
+            <button class="button primary" type="submit">İzciyi obaya ekle</button>
+          </form>
+        </div>
+
+        <div class="form-card">
+          <h3>Oba üyeleri</h3>
+          <div id="memberList" class="stack"></div>
+        </div>
+
+      </div>
+
+      <!-- TOPLANTI -->
+      <div id="meetingManagementArea" class="hidden">
+
+        <div class="admin-grid">
+
+          <form id="meetingForm" class="form-card">
+            <h3>📅 Toplantı oluştur</h3>
+            <label>Toplantı adı
+              <input id="meetingTitle" required maxlength="100">
+            </label>
+            <label>Tarih ve saat
+              <input id="meetingDate" type="datetime-local" required>
+            </label>
+            <button class="button primary" type="submit">Toplantı ekle</button>
+          </form>
+
+          <form id="announcementForm" class="form-card">
+            <h3>📢 Duyuru yayınla</h3>
+            <label>Başlık
+              <input id="announcementTitle" required maxlength="120">
+            </label>
+            <label>Duyuru
+              <textarea id="announcementBody" required maxlength="1200"></textarea>
+            </label>
+            <button class="button primary" type="submit">Duyuruyu yayınla</button>
+          </form>
+
+          <form id="songForm" class="form-card">
+            <h3>🎵 Marş sözü ekle</h3>
+            <label>Marşın adı
+              <input id="songTitle" required maxlength="120">
+            </label>
+            <label>Sözler
+              <textarea id="songLyrics" required maxlength="5000"></textarea>
+            </label>
+            <button class="button primary" type="submit">Marşı ekle</button>
+          </form>
+
+        </div>
+
+        <div class="form-card">
+          <h3>📋 Toplantı yoklaması al</h3>
+          <label>Toplantı
+            <select id="meetingSelect">
+              <option value="">Toplantı seç...</option>
+            </select>
+          </label>
+          <div id="roster" class="stack"></div>
+          <button id="saveAttendance" class="button primary" type="button">
+            Yoklamayı kaydet
+          </button>
+        </div>
+
+      </div>
+
+      <p id="adminFeedback" class="small" aria-live="polite"></p>
+
+    </section>
+
+  </section>
+
+  <div id="toast" class="toast" role="status"></div>
+
+</main>
+
+<footer>
+  ⚜ Lüleburgaz İzcileri
+</footer>
+
+</body>
+</html>
