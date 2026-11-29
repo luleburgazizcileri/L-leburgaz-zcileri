@@ -2,6 +2,7 @@
 // ==========================================
 // TİMSAH OBASI - ÇOKLU OBA SİSTEMİ
 // Genel Admin + Oba Başı + İzci
+// Mesaj düzenleme ve silme sistemi
 // ==========================================
 
 const SUPABASE_URL = "https://vqxhvxwanyfcirvqvixb.supabase.co";
@@ -57,6 +58,10 @@ const isHead = () =>
 
 const canManage = () => isAdmin() || isHead();
 
+function canManageMessage(message) {
+  return canManage() || message.created_by === currentUser?.id;
+}
+
 function toast(message) {
   const el = $("toast");
   if (!el) return;
@@ -71,7 +76,6 @@ function feedback(message) {
   if ($("adminFeedback")) {
     $("adminFeedback").textContent = message;
   }
-
   toast(message);
 }
 
@@ -151,7 +155,6 @@ async function loadObas() {
       currentObaId = null;
       updateRoleInterface();
     }
-
   } else {
     if (obasCache.length) {
       await selectOba(obasCache[0].id);
@@ -196,20 +199,11 @@ function updateRoleInterface() {
     element.classList.toggle("hidden", !manager);
   });
 
-  $("generalAdminArea").classList.toggle(
-    "hidden",
-    !isAdmin()
-  );
+  $("generalAdminArea").classList.toggle("hidden", !isAdmin());
 
-  $("memberManagementArea").classList.toggle(
-    "hidden",
-    !manager
-  );
+  $("memberManagementArea").classList.toggle("hidden", !manager);
 
-  $("meetingManagementArea").classList.toggle(
-    "hidden",
-    !manager
-  );
+  $("meetingManagementArea").classList.toggle("hidden", !manager);
 
   $("rolePill").textContent =
     isAdmin()
@@ -219,12 +213,10 @@ function updateRoleInterface() {
         : "İZCİ";
 }
 
-// Genel admin oba değiştirince
 $("adminObaSelect").addEventListener("change", async () => {
   if (!isAdmin()) return;
 
   const obaId = $("adminObaSelect").value;
-
   if (!obaId) return;
 
   await selectOba(obaId);
@@ -255,17 +247,11 @@ async function loadAllObaData() {
 
 function switchTab(name) {
   document.querySelectorAll(".tab").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.tab === name
-    );
+    button.classList.toggle("active", button.dataset.tab === name);
   });
 
   document.querySelectorAll(".panel").forEach(panel => {
-    panel.classList.toggle(
-      "hidden",
-      panel.id !== `panel-${name}`
-    );
+    panel.classList.toggle("hidden", panel.id !== `panel-${name}`);
   });
 
   if (name === "yoklama") loadAttendance();
@@ -429,7 +415,7 @@ async function loadSongs() {
 }
 
 // ==========================================
-// OBA PANOSU
+// OBA PANOSU - MESAJLAR
 // ==========================================
 
 async function loadMessages() {
@@ -451,13 +437,105 @@ async function loadMessages() {
   $("messages").innerHTML = data.length
     ? data.map(message => `
       <article class="item">
-        <h3>${escapeHtml(message.author_name)}</h3>
+        <h3>${escapeHtml(message.author_name || "İzci")}</h3>
         <p>${escapeHtml(message.body)}</p>
         <div class="meta">${dateText(message.created_at)}</div>
+
+        ${canManageMessage(message) ? `
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+            <button
+              class="button ghost edit-message"
+              data-id="${message.id}"
+              type="button">
+              ✏️ Düzenle
+            </button>
+
+            <button
+              class="button ghost delete-message"
+              data-id="${message.id}"
+              type="button"
+              style="background:#a43e36;color:white">
+              🗑️ Sil
+            </button>
+          </div>
+        ` : ""}
       </article>
     `).join("")
     : '<p class="muted">Panoda henüz mesaj yok.</p>';
 }
+
+// ==========================================
+// MESAJ DÜZENLEME VE SİLME
+// ==========================================
+
+$("messages").addEventListener("click", async event => {
+  const editButton = event.target.closest(".edit-message");
+  const deleteButton = event.target.closest(".delete-message");
+
+  if (!editButton && !deleteButton) return;
+
+  const messageId = (editButton || deleteButton).dataset.id;
+
+  const { data: message, error: readError } = await db
+    .from("messages")
+    .select("*")
+    .eq("id", messageId)
+    .eq("oba_id", currentObaId)
+    .single();
+
+  if (readError) {
+    toast("Mesaj bulunamadı: " + readError.message);
+    return;
+  }
+
+  if (!canManageMessage(message)) {
+    toast("Bu mesajı yönetme yetkin yok.");
+    return;
+  }
+
+  if (editButton) {
+    const newBody = prompt("Yeni mesajı yaz:", message.body);
+
+    if (newBody === null) return;
+
+    if (!newBody.trim()) {
+      toast("Mesaj boş olamaz.");
+      return;
+    }
+
+    const { error } = await db
+      .from("messages")
+      .update({ body: newBody.trim() })
+      .eq("id", messageId)
+      .eq("oba_id", currentObaId);
+
+    if (error) {
+      toast("Mesaj düzenlenemedi: " + error.message);
+      return;
+    }
+
+    toast("Mesaj düzenlendi.");
+    await loadMessages();
+  }
+
+  if (deleteButton) {
+    if (!confirm("Bu mesajı silmek istiyor musun?")) return;
+
+    const { error } = await db
+      .from("messages")
+      .delete()
+      .eq("id", messageId)
+      .eq("oba_id", currentObaId);
+
+    if (error) {
+      toast("Mesaj silinemedi: " + error.message);
+      return;
+    }
+
+    toast("Mesaj silindi.");
+    await loadMessages();
+  }
+});
 
 // ==========================================
 // PROFİLLERİ YÜKLE
@@ -472,7 +550,6 @@ async function loadProfiles() {
   if (error) throw error;
 
   profilesCache = data || [];
-
   return profilesCache;
 }
 
@@ -503,7 +580,6 @@ async function loadMembers() {
       .in("id", memberIds);
 
     if (result.error) throw result.error;
-
     profiles = result.data || [];
   }
 
@@ -517,8 +593,7 @@ async function loadMembers() {
           class="button ghost remove-member"
           type="button"
           data-member="${member.id}"
-          style="background:#a43e36;color:white"
-        >
+          style="background:#a43e36;color:white">
           Çıkar
         </button>
       </div>
@@ -574,9 +649,7 @@ async function loadAdmin() {
 
   try {
     updateRoleInterface();
-
     await loadMembers();
-
     await loadMeetings();
 
     if (isAdmin()) {
@@ -633,7 +706,6 @@ async function loadRoster() {
   if (result.error) throw result.error;
 
   const members = result.data || [];
-
   const meetingId = $("meetingSelect").value;
 
   let existing = [];
@@ -644,10 +716,7 @@ async function loadRoster() {
       .select("member_id,status")
       .eq("meeting_id", meetingId);
 
-    if (attendanceResult.error) {
-      throw attendanceResult.error;
-    }
-
+    if (attendanceResult.error) throw attendanceResult.error;
     existing = attendanceResult.data || [];
   }
 
@@ -662,8 +731,7 @@ async function loadRoster() {
         <input
           type="checkbox"
           data-member="${member.id}"
-          ${statusMap.get(member.id) === "present" ? "checked" : ""}
-        >
+          ${statusMap.get(member.id) === "present" ? "checked" : ""}>
         Katıldı
       </label>
     </div>
@@ -678,7 +746,6 @@ $("meetingSelect").addEventListener("change", loadRoster);
 
 $("createObaForm").addEventListener("submit", async event => {
   event.preventDefault();
-
   if (!isAdmin()) return;
 
   const name = $("newObaName").value.trim();
@@ -688,10 +755,7 @@ $("createObaForm").addEventListener("submit", async event => {
 
   const { data, error } = await db
     .from("obas")
-    .insert({
-      name,
-      description
-    })
+    .insert({ name, description })
     .select()
     .single();
 
@@ -701,7 +765,6 @@ $("createObaForm").addEventListener("submit", async event => {
   }
 
   event.target.reset();
-
   toast("Yeni oba oluşturuldu.");
 
   await loadObas();
@@ -730,9 +793,7 @@ $("assignHeadForm").addEventListener("submit", async event => {
 
   const { error } = await db
     .from("obas")
-    .update({
-      head_id: headId
-    })
+    .update({ head_id: headId })
     .eq("id", currentObaId);
 
   if (error) {
@@ -741,12 +802,11 @@ $("assignHeadForm").addEventListener("submit", async event => {
   }
 
   toast("Oba başı atandı.");
-
   $("assignHeadForm").reset();
 
+  const selectedObaId = currentObaId;
   await loadObas();
-
-  await selectOba(currentObaId);
+  await selectOba(selectedObaId);
 });
 
 // ==========================================
@@ -778,7 +838,6 @@ $("addMemberForm").addEventListener("submit", async event => {
   }
 
   event.target.reset();
-
   toast("İzci obaya eklendi.");
 
   await loadMembers();
@@ -846,7 +905,6 @@ $("loginForm").addEventListener("submit", async event => {
     }
 
     currentUser = data.user;
-
     await enterApp();
 
   } catch (error) {
@@ -862,15 +920,11 @@ $("loginForm").addEventListener("submit", async event => {
 async function enterApp() {
   try {
     await loadProfile();
-
     showApp();
-
     await loadObas();
+    switchTab("duyurular");
 
-    if (currentObaId) {
-      switchTab("duyurular");
-    } else {
-      switchTab("duyurular");
+    if (!currentObaId) {
       $("announcements").innerHTML =
         '<p class="muted">Henüz bir obaya atanmadın.</p>';
     }
@@ -892,9 +946,7 @@ async function enterApp() {
 // ==========================================
 
 $("logoutBtn").addEventListener("click", async () => {
-  if (db) {
-    await db.auth.signOut();
-  }
+  if (db) await db.auth.signOut();
 
   currentUser = null;
   currentProfile = null;
@@ -904,6 +956,7 @@ $("logoutBtn").addEventListener("click", async () => {
   obasCache = [];
   membersCache = [];
   meetingsCache = [];
+  profilesCache = [];
 
   showLogin();
 });
@@ -915,7 +968,7 @@ $("logoutBtn").addEventListener("click", async () => {
 $("messageForm").addEventListener("submit", async event => {
   event.preventDefault();
 
-  if (!currentObaId) return;
+  if (!currentObaId || !currentUser) return;
 
   const body = $("messageText").value.trim();
 
@@ -926,6 +979,7 @@ $("messageForm").addEventListener("submit", async event => {
     .insert({
       body,
       author_name: currentProfile.display_name,
+      created_by: currentUser.id,
       oba_id: currentObaId
     });
 
@@ -937,7 +991,6 @@ $("messageForm").addEventListener("submit", async event => {
   $("messageText").value = "";
 
   toast("Mesaj panoya eklendi.");
-
   await loadMessages();
 });
 
@@ -954,9 +1007,7 @@ $("meetingForm").addEventListener("submit", async event => {
     .from("meetings")
     .insert({
       title: $("meetingTitle").value.trim(),
-      starts_at: new Date(
-        $("meetingDate").value
-      ).toISOString(),
+      starts_at: new Date($("meetingDate").value).toISOString(),
       created_by: currentUser.id,
       oba_id: currentObaId
     });
@@ -967,7 +1018,6 @@ $("meetingForm").addEventListener("submit", async event => {
   }
 
   event.target.reset();
-
   toast("Toplantı oluşturuldu.");
 
   await loadMeetings();
@@ -999,7 +1049,6 @@ $("announcementForm").addEventListener("submit", async event => {
   }
 
   event.target.reset();
-
   toast("Duyuru yayınlandı.");
 
   await loadAnnouncements();
@@ -1029,7 +1078,6 @@ $("songForm").addEventListener("submit", async event => {
   }
 
   event.target.reset();
-
   toast("Marş eklendi.");
 
   await loadSongs();
@@ -1037,7 +1085,6 @@ $("songForm").addEventListener("submit", async event => {
 
 // ==========================================
 // YOKLAMA KAYDETME
-// ON CONFLICT KULLANILMAZ
 // ==========================================
 
 $("saveAttendance").addEventListener("click", async () => {
@@ -1071,10 +1118,7 @@ $("saveAttendance").addEventListener("click", async () => {
   try {
     for (const element of rows) {
       const memberId = element.dataset.member;
-
-      const status = element.checked
-        ? "present"
-        : "absent";
+      const status = element.checked ? "present" : "absent";
 
       const { data: existing, error: findError } = await db
         .from("attendance")
@@ -1147,7 +1191,6 @@ $("saveAttendance").addEventListener("click", async () => {
         currentProfile = null;
         currentOba = null;
         currentObaId = null;
-
         showLogin();
       }
     });
@@ -1158,4 +1201,3 @@ $("saveAttendance").addEventListener("click", async () => {
     console.error(error);
   }
 })();
-
